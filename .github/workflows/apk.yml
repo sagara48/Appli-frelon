@@ -7,7 +7,8 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write # pour publier la Release
+  contents: write # pour publier la Release (rien d'autre)
+concurrency: { group: apk, cancel-in-progress: false }
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -23,16 +24,35 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - name: Fichiers générés
         run: pip install pillow && python3 scripts/preparer.py
-      - name: Dépendances
-        run: npm install --legacy-peer-deps
+      - name: Dépendances (versions figées par package-lock.json, sans scripts d'installation inconnus)
+        run: npm ci --legacy-peer-deps
       - name: Vérification du code et des calculs
         run: npx tsc --noEmit && npx tsx scripts/test_calculs.ts
       - name: Projet Android
         run: npx expo prebuild --platform android --no-install
+      - name: Clé de signature (secrets du dépôt)
+        env:
+          CLE_B64: ${{ secrets.FRELONS_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$CLE_B64" ]; then
+            echo "$CLE_B64" | base64 -d > "$RUNNER_TEMP/frelons.jks"
+            echo "FRELONS_KEYSTORE=$RUNNER_TEMP/frelons.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Secret FRELONS_KEYSTORE_B64 absent : APK signée avec la clé de débogage publique (voir SECURITE.md)"
+          fi
       - name: Compilation de l'APK
+        env:
+          FRELONS_KEYSTORE_PASSWORD: ${{ secrets.FRELONS_KEYSTORE_PASSWORD }}
+          FRELONS_KEY_ALIAS: ${{ secrets.FRELONS_KEY_ALIAS }}
+          FRELONS_KEY_PASSWORD: ${{ secrets.FRELONS_KEY_PASSWORD }}
         run: cd android && ./gradlew assembleRelease --no-daemon
-      - name: Nom de l'APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk frelons-${{ github.run_number }}.apk
+      - name: Nom de l'APK, empreinte et certificat
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk frelons-${{ github.run_number }}.apk
+          rm -f "$RUNNER_TEMP/frelons.jks"
+          sha256sum frelons-${{ github.run_number }}.apk | tee empreinte.txt
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs frelons-${{ github.run_number }}.apk | grep -i "SHA-256" | head -1 | tee -a empreinte.txt
       - uses: actions/upload-artifact@v4
         with:
           name: appli-frelons-apk
@@ -43,4 +63,6 @@ jobs:
         run: |
           gh release create "apk-${{ github.run_number }}" "frelons-${{ github.run_number }}.apk" \
             --title "Appli Frelons n° ${{ github.run_number }}" \
-            --notes "$(git log -1 --pretty=%s)" --latest
+            --notes "$(git log -1 --pretty=%s)
+
+          $(cat empreinte.txt)" --latest
