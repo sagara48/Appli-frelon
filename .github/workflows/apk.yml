@@ -15,12 +15,12 @@ jobs:
     env:
       EXPO_PUBLIC_BUILD: ${{ github.run_number }} # numéro de version affiché et comparé par l'appli
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Décompression du projet
         run: unzip -o projet.zip -d .
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 20 }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 17 }
       - name: Fichiers générés
         run: pip install pillow && python3 scripts/preparer.py
@@ -53,7 +53,7 @@ jobs:
           sha256sum frelons-${{ github.run_number }}.apk | tee empreinte.txt
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs frelons-${{ github.run_number }}.apk | grep -i "SHA-256" | head -1 | tee -a empreinte.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: appli-frelons-apk
           path: frelons-${{ github.run_number }}.apk
