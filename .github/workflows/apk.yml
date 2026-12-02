@@ -67,17 +67,19 @@ jobs:
 
           $(cat empreinte.txt)" --latest
 
-      - name: Paquets de mise à jour des firmwares (dernières étiquettes toit-v* et portatif-v* du dépôt kit-frelons)
+      - name: Paquets de mise à jour des firmwares (dernières étiquettes toit-v*, portatif-v* et ecran-v* du dépôt kit-frelons)
         env:
           GH_TOKEN: ${{ github.token }}
           KIT_TOKEN: ${{ secrets.FRELONS_PAT }}
         run: |
           if [ -z "$KIT_TOKEN" ]; then echo "::warning::Secret FRELONS_PAT absent : paquets des firmwares non joints (voir PUBLICATION.md du kit)"; exit 0; fi
           mkdir -p paquets
-          for p in toit-v portatif-v; do
-            t=$(GH_TOKEN=$KIT_TOKEN gh release list -R sagara48/kit-frelons --limit 100 --json tagName --jq "[.[].tagName | select(startswith(\"$p\"))][0] // empty")
-            if [ -n "$t" ]; then GH_TOKEN=$KIT_TOKEN gh release download "$t" -R sagara48/kit-frelons -p '*_mise_a_jour_bluetooth.zip' -D paquets --clobber; fi
+          # toit et portatif : par Bluetooth depuis l'appli ; écran de la voiture : par Wi-Fi, l'écran le télécharge ici
+          for p in toit-v:'*_mise_a_jour_bluetooth.zip' portatif-v:'*_mise_a_jour_bluetooth.zip' ecran-v:ecran_mise_a_jour_wifi.bin; do
+            e=${p%%:*}; motif=${p#*:}
+            t=$(GH_TOKEN=$KIT_TOKEN gh release list -R sagara48/kit-frelons --limit 100 --json tagName --jq "[.[].tagName | select(startswith(\"$e\"))][0] // empty")
+            if [ -n "$t" ]; then GH_TOKEN=$KIT_TOKEN gh release download "$t" -R sagara48/kit-frelons -p "$motif" -D paquets --clobber || true; fi
           done
-          if ls paquets/*_mise_a_jour_bluetooth.zip >/dev/null 2>&1; then
-            gh release upload "apk-${{ github.run_number }}" paquets/*_mise_a_jour_bluetooth.zip --clobber
+          if ls paquets/* >/dev/null 2>&1; then
+            gh release upload "apk-${{ github.run_number }}" paquets/* --clobber
           else echo "::warning::aucun paquet de firmware publié dans kit-frelons"; fi
