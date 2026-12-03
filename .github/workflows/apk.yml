@@ -29,7 +29,11 @@ jobs:
       - name: Vérification du code et des calculs
         run: npx tsc --noEmit && npx tsx scripts/test_calculs.ts
       - name: Projet Android
-        run: npx expo prebuild --platform android --no-install
+        env:
+          DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }} # clé du kit DJI (guidage du drone), dans le manifeste
+        run: |
+          if [ -z "$DJI_APP_KEY" ]; then echo "::warning::Secret DJI_APP_KEY absent : le drone DJI ne pourra pas se connecter à l'appli"; fi
+          npx expo prebuild --platform android --no-install
       - name: Clé de signature (secrets du dépôt)
         env:
           CLE_B64: ${{ secrets.FRELONS_KEYSTORE_B64 }}
